@@ -1,24 +1,37 @@
 "use strict";
 
 const get = (id) => document.getElementById(id);
-const abstract = get("abstract");
-get("read-abstract").addEventListener("click", () => abstract.showModal());
-abstract.addEventListener("click", (event) => {
-  const rect = abstract.getBoundingClientRect();
-  if (event.clientX < rect.left || event.clientX > rect.right ||
-      event.clientY < rect.top || event.clientY > rect.bottom) {
-    abstract.close();
-  }
-});
+for (const trigger of document.querySelectorAll('button[aria-haspopup="dialog"]')) {
+  const dialog = get(trigger.getAttribute("aria-controls"));
+  trigger.addEventListener("click", () => dialog.showModal());
+  dialog.addEventListener("click", (event) => {
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) {
+      dialog.close();
+    }
+  });
+}
 
 const sample = get("sample");
+// Reserve the comparison's natural height across font sizes and line wraps.
+const sizer = sample.querySelector("p").cloneNode(true);
+sizer.className = "sizer";
+sizer.setAttribute("aria-hidden", "true");
+sample.append(sizer);
 const views = document.querySelectorAll("button[data-view]");
+const removed = document.querySelector(".legend .removed");
+const inserted = document.querySelector(".legend .inserted");
 for (const button of views) {
   button.addEventListener("click", () => {
     for (const item of views) {
       item.setAttribute("aria-pressed", String(item === button));
     }
-    sample.dataset.mode = button.dataset.view;
+    const mode = button.dataset.view;
+    sample.dataset.mode = mode;
+    removed.hidden = mode === "revised";
+    removed.textContent = mode === "draft" ? "Unsafe phrase" : "Retracted";
+    inserted.hidden = mode === "draft";
   });
 }
 
