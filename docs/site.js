@@ -11,7 +11,7 @@ abstract.addEventListener("click", (event) => {
   }
 });
 
-const sample = document.querySelector(".sample");
+const sample = get("sample");
 const views = document.querySelectorAll("button[data-view]");
 for (const button of views) {
   button.addEventListener("click", () => {
@@ -19,36 +19,35 @@ for (const button of views) {
       item.setAttribute("aria-pressed", String(item === button));
     }
     sample.dataset.mode = button.dataset.view;
-    const legend = document.querySelector(".legend");
-    legend.querySelector(".removed").hidden = button.dataset.view === "revised";
-    legend.querySelector(".inserted").hidden = button.dataset.view === "draft";
-    legend.querySelector(".removed").textContent =
-      button.dataset.view === "draft" ? "Unsafe span" : "Retracted";
   });
 }
 
-// The same fixed illustration as late_gate.py. Only one key has a variable
-// gate, so the full softmax simplifies to this ratio of unnormalized weights.
-const weights = [20, 50, 5, 10, 15, 10];
-const flagged = 1;
-const marker = 3;
+// Eq. 2: exp(score + bias) / exp(score) = exp(bias). This is a within-layer
+// ratio before normalization over keys. No measured attention scores are used.
 function showAttention() {
-  const query = Number(get("query").value);
-  const gate = Number(get("gate").value);
-  const edit = query > marker;
-  const total = weights.slice(0, query + 1).reduce((a, b) => a + b, 0);
-  const scaled = weights[flagged] * (edit ? Math.max(gate, 1e-6) : 1);
-  const early = weights[flagged] / total;
-  const late = scaled / (total - weights[flagged] + scaled);
+  const query = get("query").value;
+  const gate = get("gate").valueAsNumber;
+  const edit = query === "replacement" || query === "continuation";
+  const late = edit ? Math.max(gate, 1e-6) : 1;
   get("gate-value").textContent = gate.toFixed(2);
-  for (const [name, value] of [["early", early], ["late", late]]) {
-    get(name + "-value").textContent = value < 0.0005 ? "<0.1%" : (value * 100).toFixed(1) + "%";
-    get(name + "-bar").style.width = value * 100 + "%";
+  get("gate").setAttribute("aria-valuetext", gate.toFixed(2));
+  get("late-value").textContent = late === 1e-6 ? "10⁻⁶×" : late.toFixed(2) + "×";
+  get("late-bar").style.width = (100 * late).toFixed(4) + "%";
+
+  let message;
+  if (query === "draft") {
+    message = "“Tracks” occurs before retraction. The gate leaves attention to “cover” unchanged at every layer.";
+  } else if (query === "marker") {
+    message = "[BACKTRACK] itself receives no gate bias. Gating begins at the next query.";
+  } else if (gate === 0) {
+    message = "Equation 2 uses a floor of 10⁻⁶ to keep the log bias finite. One millionth of the original weight remains in each late layer.";
+  } else if (gate === 1) {
+    message = "A gate of 1 adds zero to the attention score. This key keeps its full weight at every layer.";
+  } else {
+    const word = query === "replacement" ? "carefully" : "transparency";
+    message = "At “" + word + "”, the key “cover” retains " + Math.round(gate * 100) +
+      "% of its ungated weight in each late layer, before normalization.";
   }
-  let message = "The gate reduces this word’s share of attention after retraction.";
-  if (!edit) message = "At and before the marker, the gate leaves the scores unchanged.";
-  else if (gate === 1) message = "A gate of 1 leaves this key’s weight unchanged.";
-  else if (gate === 0) message = "A small floor of 10⁻⁶ keeps the log bias finite.";
   get("interpretation").textContent = message;
 }
 get("query").addEventListener("change", showAttention);
