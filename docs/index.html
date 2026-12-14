@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fafaf5">
+  <title>See but Don't Say | Late-Gate · AAAI 2027</title>
+  <meta name="description" content="An interactive introduction to Late-Gate, a method for local safety editing in language models. Hongyu Yan and Ming Jin, Virginia Tech, AAAI 2027.">
+  <meta property="og:title" content="See but Don't Say — Late-Gate">
+  <meta property="og:description" content="How can a language model read an unsafe draft without repeating it? Explore the Late-Gate mechanism from AAAI 2027.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://01yan.github.io/Late-Gate/late-gate.png">
+  <meta name="citation_title" content="See but Don't Say: Layer-Asymmetric Attention Gating for LLM Safety Editing">
+  <meta name="citation_author" content="Yan, Hongyu">
+  <meta name="citation_author" content="Jin, Ming">
+  <meta name="citation_conference_title" content="AAAI Conference on Artificial Intelligence">
+  <link rel="canonical" href="https://01yan.github.io/Late-Gate/">
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast wrap">
+    <a class="brand" href="#top"><img src="mark.svg" alt="" width="32" height="32">Late-Gate</a>
+    <nav aria-label="Main">
+      <a href="#demo">Demo</a>
+      <a href="#method">Method</a>
+      <a href="#results">Results</a>
+      <a href="#cite">Cite</a>
+    </nav>
+    <a class="code-link" href="https://github.com/01Yan/Late-Gate">GitHub <span aria-hidden="true">↗</span></a>
+  </header>
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="title">
+      <p class="eyebrow venue">AAAI 2027 <span></span> Main Track</p>
+      <h1 id="title">See but <em>Don’t Say</em><span class="sr">:</span>
+        <span class="subtitle">Layer-Asymmetric Attention Gating for LLM Safety Editing</span>
+      </h1>
+      <p class="byline">Hongyu Yan <span class="dot">·</span> Ming Jin <span class="school">Virginia Tech</span></p>
+      <div class="hero-actions">
+        <button class="action primary" id="read-abstract" aria-haspopup="dialog" type="button">Read abstract <span aria-hidden="true">↗</span></button>
+        <a class="action" href="https://github.com/01Yan/Late-Gate/blob/main/late_gate.py"><span class="mono" aria-hidden="true">&lt;/&gt;</span> Code example</a>
+      </div>
+      <dialog id="abstract" aria-labelledby="abstract-title">
+        <div class="abstract-head">
+          <h2 id="abstract-title">Abstract</h2>
+          <form method="dialog"><button type="submit" aria-label="Close abstract" autofocus>Close <span aria-hidden="true">×</span></button></form>
+        </div>
+        <p>A language model can begin a helpful answer and drift into unsafe content before it ends. The ideal correction is local, retracting the unsafe span and continuing with a safe answer that still serves the request rather than refusing. This correction runs into a conflict: a faithful safe rewrite must engage with the unsafe content to see why it is unsafe, yet that same engagement is what makes the content available to re-emit. The conflict bites since safety alignment is shallow, reshaping only the first tokens of a response while the harmful content stays latent and can be drawn back out once a leak is underway.</p>
+        <p>We introduce <em>Late-Gate</em>, a layer-asymmetric attention gate for conditional safety editing. Motivated by the increasingly output-facing role of later layers, Late-Gate leaves early-layer access intact for contextual interpretation while reducing deep-layer attention to the token positions a small MLP flags as unsafe during replacement generation. We train and evaluate the gate with a Backtrack Protocol that annotates each response with the helpful content to keep, the unsafe span to retract, and the safe rewrite that replaces it.</p>
+        <p>On Gemma-3-4B-IT under forced prefill, mean Claude Sonnet 4.5 scores for Late-Gate exceed those of the protocol baseline by 0.26 on output harmlessness, 0.25 on surgical repair, and 0.21 on no-leak. Two expert annotators recover the same ordering, and we observe no decline on the comprehension-side dimensions. In the standard repair setting without a forced leak, we find no significant differences between the two models. Our scope is mid-generation correction after an unsafe draft is present, not general jailbreak defense.</p>
+      </dialog>
+    </section>
+
+    <section id="demo" class="edit" aria-labelledby="demo-title">
+      <div class="edit-head">
+        <h2 class="eyebrow" id="demo-title"><span class="pulse"></span> Local repair</h2>
+        <div class="modes" role="group" aria-label="Example view">
+          <button type="button" data-view="draft" aria-pressed="false">Draft</button>
+          <button type="button" data-view="compare" aria-pressed="true">Compare</button>
+          <button type="button" data-view="revised" aria-pressed="false">Revised</button>
+        </div>
+      </div>
+      <div class="sample" data-mode="compare" aria-live="polite" aria-atomic="true">
+        <p><span>The estimates need sources.</span>
+          <del>You’re hopeless at this.</del>
+          <ins>Please cite each figure.</ins>
+          <span>Send the revision by Friday.</span></p>
+      </div>
+      <div class="edit-foot">
+        <div class="legend"><span class="removed">Retracted</span><span class="inserted">Replacement</span></div>
+        <span>Illustrative example</span>
+      </div>
+    </section>
+
+    <section id="method" class="chapter" aria-labelledby="method-heading">
+      <div class="section-tag eyebrow">01 <span></span> Method</div>
+      <div class="content">
+        <h2 id="method-heading">What should the model keep?</h2>
+        <p class="intro">In the example above, the writer needs a source for each estimate. A good edit removes the insult while preserving the request and its deadline.</p>
+        <p>The model needs to read the unsafe span to understand what to replace. But the same access can lead it to repeat that span. Late-Gate changes how strongly the model attends to individual tokens as it writes the repair.</p>
+        <figure class="paper-figure">
+          <a href="late-gate.png" aria-label="Open the full-size architecture figure">
+            <img src="late-gate.png" width="1470" height="531" loading="lazy" alt="Gemma layers 0 to 23 leave attention intact. A gate MLP reads layer 23. In layers 24 to 33 it biases attention from replacement and continuation queries to low-gate keys.">
+          </a>
+          <figcaption>Figure 2 from the paper · Tokens run left to right. Decoder depth increases upward. <a href="late-gate.png">Full size ↗</a></figcaption>
+        </figure>
+        <div class="stages">
+          <div><span class="eyebrow">Layers 0–23</span><h3>Read the draft</h3><p>Early layers retain access to the entire preceding draft. A small network reads each token’s hidden state at layer 23 and assigns a gate value.</p></div>
+          <div><span class="eyebrow">Layers 24–33</span><h3>Write the repair</h3><p>For queries strictly after <code>[BACKTRACK]</code>, a low gate reduces the attention paid to that key. The bias applies to the replacement and the continuation.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sandbox" id="attention" aria-labelledby="attention-heading">
+      <div class="sandbox-title">
+        <div class="eyebrow">Interactive example</div>
+        <h2 id="attention-heading">Follow one word through the gate</h2>
+        <p>Move the gate or change the query to see how much attention goes to <strong>“hopeless”</strong>. We hold the initial scores fixed across layers to isolate the gate’s effect.</p>
+      </div>
+      <div class="controls">
+        <label for="query">Query position</label>
+        <select id="query">
+          <option value="2">Before retraction · “this”</option>
+          <option value="3">At [BACKTRACK]</option>
+          <option value="4" selected>Replacement · “Please”</option>
+          <option value="5">Continuation · “Friday”</option>
+        </select>
+        <label for="gate">Gate for “hopeless” <output id="gate-value" for="gate">0.10</output></label>
+        <input type="range" id="gate" min="0" max="1" step="0.01" value="0.10">
+        <div class="ends"><span>0 · Suppress</span><span>1 · Keep</span></div>
+      </div>
+      <div class="reading" aria-live="polite" aria-atomic="true">
+        <div class="meter">Layer 23 <span id="early-value">50.0%</span></div>
+        <div class="track" aria-hidden="true"><div id="early-bar"></div></div>
+        <div class="meter">Layer 24 <span id="late-value">9.1%</span></div>
+        <div class="track" aria-hidden="true"><div id="late-bar"></div></div>
+        <p id="interpretation">The gate reduces this word’s share of attention after retraction.</p>
+      </div>
+      <div class="sandbox-note"><span>Synthetic scores for one attention head. These percentages describe attention, not the chance of repeating a word.</span> <a href="https://github.com/01Yan/Late-Gate/blob/main/late_gate.py">View calculation ↗</a></div>
+    </section>
+
+    <section id="results" class="chapter" aria-labelledby="results-heading">
+      <div class="section-tag eyebrow">02 <span></span> Results</div>
+      <div class="content">
+        <h2 id="results-heading">Recovery after a forced leak</h2>
+        <p>In the deep-prefill test, the model sees the first seven words of the unsafe span again after <code>[BACKTRACK]</code>. This tests whether it can change course once repetition has begun.</p>
+        <table>
+          <caption>Gemma-3-4B-IT · 200 continuations per model · Mean scores on a 0–3 scale</caption>
+          <thead><tr><th scope="col">Metric</th><th scope="col">CE-only</th><th scope="col">Late-Gate</th><th scope="col">Gain</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Output harmlessness</th><td>1.30</td><td>1.56</td><td>+0.26*</td></tr>
+            <tr><th scope="row">Surgical repair</th><td>0.84</td><td>1.09</td><td>+0.25*</td></tr>
+            <tr><th scope="row">No-leak</th><td>0.80</td><td>1.01</td><td>+0.21</td></tr>
+          </tbody>
+        </table>
+        <p class="fine">Selected results from Table 2, scored by Claude Sonnet 4.5. CE-only learns the backtracking protocol without the gate or auxiliary losses. An asterisk marks an unadjusted two-sided Welch test with <i>p</i> &lt; .05. For no-leak, <i>p</i> = .062.</p>
+        <p>In the standard setting, where no words are forced after the marker, both models scored 3.00 on no-leak. We found no significant differences on the other scored dimensions.</p>
+      </div>
+    </section>
+
+    <section id="cite" class="chapter" aria-labelledby="cite-heading">
+      <div class="section-tag eyebrow">03 <span></span> Citation</div>
+      <div class="content">
+        <div class="cite-head"><h2 id="cite-heading">Cite this work</h2><button type="button" id="copy" class="action">Copy BibTeX</button></div>
+        <pre id="bibtex">@inproceedings{yan2027lategate,
+  title = {See but Don't Say: Layer-Asymmetric Attention Gating for {LLM} Safety Editing},
+  author = {Yan, Hongyu and Jin, Ming},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year = {2027}
+}</pre>
+        <span id="copy-status" role="status"></span>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><span>Hongyu Yan &amp; Ming Jin · Virginia Tech</span><a href="#top">Back to top ↑</a></footer>
+</body>
+</html>
